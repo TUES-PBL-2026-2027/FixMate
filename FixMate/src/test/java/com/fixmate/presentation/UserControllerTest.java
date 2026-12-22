@@ -7,7 +7,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fixmate.repository.InMemoryUserRepository;
+import com.fixmate.domain.User;
+import com.fixmate.repository.UserRepository;
 import com.fixmate.service.PasswordHasher;
 import com.fixmate.service.UserService;
 import java.time.Clock;
@@ -15,19 +16,30 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
+import org.springframework.transaction.annotation.Transactional;
 
+@SpringBootTest
+@Transactional
 class UserControllerTest {
 
     private static final Instant FIXED_INSTANT = Instant.parse("2026-03-01T12:30:00Z");
 
+    private final UserRepository userRepository;
+    private UserService userService;
     private MockMvc mockMvc;
+
+    @Autowired
+    UserControllerTest(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
 
     @BeforeEach
     void setUp() {
-        InMemoryUserRepository repository = new InMemoryUserRepository();
         PasswordHasher fakeHasher = new PasswordHasher() {
             @Override
             public String hash(String rawPassword) {
@@ -40,7 +52,7 @@ class UserControllerTest {
             }
         };
         Clock fixedClock = Clock.fixed(FIXED_INSTANT, ZoneOffset.UTC);
-        UserService userService = new UserService(repository, fakeHasher, fixedClock);
+        userService = new UserService(userRepository, fakeHasher, fixedClock);
 
         mockMvc = MockMvcBuilders.standaloneSetup(new UserController(userService))
                 .setControllerAdvice(new GlobalExceptionHandler(fixedClock))
@@ -59,8 +71,8 @@ class UserControllerTest {
                                 }
                                 """))
                 .andExpect(status().isCreated())
-                .andExpect(header().string("Location", "http://localhost/api/users/1"))
-                .andExpect(jsonPath("$.id").value(1))
+                .andExpect(header().exists("Location"))
+                .andExpect(jsonPath("$.id").isNumber())
                 .andExpect(jsonPath("$.email").value("ivan@example.com"))
                 .andExpect(jsonPath("$.username").value("ivan"))
                 .andExpect(jsonPath("$.passwordHash").doesNotExist())
@@ -102,43 +114,25 @@ class UserControllerTest {
 
     @Test
     void getUserById_existingAndMissingUser_returns200And404() throws Exception {
-        mockMvc.perform(post("/api/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "email": "maria@example.com",
-                                  "username": "maria",
-                                  "password": "StrongPassword1!"
-                                }
-                                """))
-                .andExpect(status().isCreated());
+        User created = userService.createUser("maria@example.com", "maria", "StrongPassword1!");
 
-        mockMvc.perform(get("/api/users/1"))
+        mockMvc.perform(get("/api/users/" + created.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("maria@example.com"));
 
-        mockMvc.perform(get("/api/users/999"))
+        mockMvc.perform(get("/api/users/99999"))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.status").value(404));
     }
 
     @Test
     void deleteUser_existingUser_returns204AndSubsequentGetReturns404() throws Exception {
-        mockMvc.perform(post("/api/users")
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("""
-                                {
-                                  "email": "georgi@example.com",
-                                  "username": "georgi",
-                                  "password": "StrongPassword1!"
-                                }
-                                """))
-                .andExpect(status().isCreated());
+        User created = userService.createUser("georgi@example.com", "georgi", "StrongPassword1!");
 
-        mockMvc.perform(delete("/api/users/1"))
+        mockMvc.perform(delete("/api/users/" + created.getId()))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(get("/api/users/1"))
+        mockMvc.perform(get("/api/users/" + created.getId()))
                 .andExpect(status().isNotFound());
     }
 

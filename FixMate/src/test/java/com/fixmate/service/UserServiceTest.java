@@ -2,11 +2,12 @@ package com.fixmate.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fixmate.domain.User;
-import com.fixmate.repository.InMemoryUserRepository;
+import com.fixmate.repository.UserRepository;
 import com.fixmate.service.exception.DuplicateEmailException;
 import com.fixmate.service.exception.InvalidUserInputException;
 import com.fixmate.service.exception.UserNotFoundException;
@@ -19,17 +20,26 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
 
+@SpringBootTest
+@Transactional
 class UserServiceTest {
 
     private static final Instant FIXED_INSTANT = Instant.parse("2026-03-01T12:30:00Z");
 
-    private InMemoryUserRepository userRepository;
+    private final UserRepository userRepository;
     private UserService userService;
+
+    @Autowired
+    UserServiceTest(UserRepository userRepository) {
+        this.userRepository = userRepository;
+    }
 
     @BeforeEach
     void setUp() {
-        userRepository = new InMemoryUserRepository();
         PasswordHasher fakeHasher = new PasswordHasher() {
             @Override
             public String hash(String rawPassword) {
@@ -49,7 +59,8 @@ class UserServiceTest {
     void createUser_validInput_savesNormalizedUserWithHashedPasswordAndTimestamp() {
         User created = userService.createUser("  Alice@Example.COM ", "  alice_dev  ", "StrongPass1!");
 
-        assertEquals(1L, created.getId());
+        assertNotNull(created.getId());
+        assertTrue(created.getId() > 0);
         assertEquals("alice@example.com", created.getEmail());
         assertEquals("alice_dev", created.getUsername());
         assertEquals("hashed::StrongPass1!", created.getPasswordHash());
