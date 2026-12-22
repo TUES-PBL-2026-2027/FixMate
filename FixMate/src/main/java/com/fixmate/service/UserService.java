@@ -67,11 +67,15 @@ public class UserService {
         }
     }
 
+    String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
     private String validateAndNormalizeEmail(String email) {
         if (email == null || email.isBlank()) {
             throw new InvalidUserInputException("Email must not be blank");
         }
-        String normalized = email.trim().toLowerCase(Locale.ROOT);
+        String normalized = normalizeEmail(email);
         if (normalized.length() > MAX_EMAIL_LENGTH) {
             throw new InvalidUserInputException("Email must be at most " + MAX_EMAIL_LENGTH + " characters");
         }

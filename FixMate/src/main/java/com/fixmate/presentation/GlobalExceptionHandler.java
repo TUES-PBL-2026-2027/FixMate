@@ -2,6 +2,8 @@ package com.fixmate.presentation;
 
 import com.fixmate.presentation.dto.ApiErrorResponse;
 import com.fixmate.service.exception.DuplicateEmailException;
+import com.fixmate.service.exception.InvalidCredentialsException;
+import com.fixmate.service.exception.InvalidTokenException;
 import com.fixmate.service.exception.InvalidUserInputException;
 import com.fixmate.service.exception.UserNotFoundException;
 import java.time.Clock;
@@ -36,6 +38,16 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(UserNotFoundException.class)
     public ResponseEntity<ApiErrorResponse> handleUserNotFound(UserNotFoundException ex) {
         return buildErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidCredentialsException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidCredentials(InvalidCredentialsException ex) {
+        return buildErrorResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(InvalidTokenException.class)
+    public ResponseEntity<ApiErrorResponse> handleInvalidToken(InvalidTokenException ex) {
+        return buildErrorResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
