@@ -2,12 +2,11 @@ package com.fixmate.presentation;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.fixmate.domain.Role;
 import com.fixmate.domain.User;
 import com.fixmate.repository.UserRepository;
 import com.fixmate.service.TokenProvider;
@@ -49,6 +48,43 @@ class UserControllerTest {
     @BeforeEach
     void setUp() {
         mockMvc = MockMvcBuilders.webAppContextSetup(webApplicationContext).build();
+    }
+
+    @Test
+    void createAdmin_onlyHeadAdminCanCreateAdmins() throws Exception {
+        User headAdmin = createHeadAdmin();
+        User existingAdmin = userService.createAdmin("admin1@fixmate.local", "admin1", "StrongPass1!", headAdmin.getId());
+        User regularUser = userService.createUser("ivan@example.com", "ivan", "StrongPassword1!");
+
+        String body = """
+                {
+                  "email": "admin2@fixmate.local",
+                  "username": "admin2",
+                  "password": "StrongPassword1!"
+                }
+                """;
+
+        mockMvc.perform(post("/api/users/admins")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(regularUser))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/users/admins")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(existingAdmin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/users/admins")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isCreated())
+                .andExpect(header().exists("Location"))
+                .andExpect(jsonPath("$.email").value("admin2@fixmate.local"))
+                .andExpect(jsonPath("$.role").value("ADMIN"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
     }
 
     @Test
@@ -95,50 +131,10 @@ class UserControllerTest {
     }
 
     @Test
-    void updateUserRole_headAdminPromotesAndDemotesAdmin_regularAdminCannotDemoteAdmin() throws Exception {
-        User headAdmin = createHeadAdmin();
-        User bob = userService.createUser("bob@example.com", "bob", "StrongPassword1!");
-        User carol = userService.createUser("carol@example.com", "carol", "StrongPassword1!");
-
-        mockMvc.perform(patch("/api/users/" + bob.getId() + "/role")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(bob))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\": \"ADMIN\"}"))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(patch("/api/users/" + bob.getId() + "/role")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\": \"ADMIN\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("ADMIN"));
-
-        mockMvc.perform(patch("/api/users/" + carol.getId() + "/role")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(bob))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\": \"ADMIN\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("ADMIN"));
-
-        mockMvc.perform(patch("/api/users/" + carol.getId() + "/role")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(bob))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\": \"USER\"}"))
-                .andExpect(status().isForbidden());
-
-        mockMvc.perform(patch("/api/users/" + carol.getId() + "/role")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin))
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"role\": \"USER\"}"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.role").value("USER"));
-    }
-
-    @Test
     void deleteUser_headAdminProtected_onlyHeadAdminCanDeleteOtherAdmins() throws Exception {
         User headAdmin = createHeadAdmin();
-        User admin1 = createPromotedAdmin(headAdmin, "admin1@example.com", "admin1");
-        User admin2 = createPromotedAdmin(headAdmin, "admin2@example.com", "admin2");
+        User admin1 = userService.createAdmin("admin1@example.com", "admin1", "StrongPass1!", headAdmin.getId());
+        User admin2 = userService.createAdmin("admin2@example.com", "admin2", "StrongPass1!", headAdmin.getId());
         User regularUser = userService.createUser("georgi@example.com", "georgi", "StrongPassword1!");
 
         mockMvc.perform(delete("/api/users/" + headAdmin.getId())
@@ -178,11 +174,6 @@ class UserControllerTest {
     private User createHeadAdmin() {
         userService.createHeadAdminIfMissing("admin@fixmate.local", "head_admin", "AdminPassword123!");
         return userRepository.findByEmail("admin@fixmate.local").orElseThrow();
-    }
-
-    private User createPromotedAdmin(User headAdmin, String email, String username) {
-        User created = userService.createUser(email, username, "StrongPassword1!");
-        return userService.updateUserRole(created.getId(), Role.ADMIN, headAdmin.getId());
     }
 
     private String bearer(User user) {

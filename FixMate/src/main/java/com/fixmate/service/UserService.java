@@ -42,6 +42,11 @@ public class UserService {
         return createUserWithRole(email, username, rawPassword, Role.USER);
     }
 
+    public User createAdmin(String email, String username, String rawPassword, Long requesterId) {
+        requireHeadAdmin(requesterId);
+        return createUserWithRole(email, username, rawPassword, Role.ADMIN);
+    }
+
     public boolean createHeadAdminIfMissing(String email, String username, String rawPassword) {
         String normalizedEmail = validateAndNormalizeEmail(email);
         if (userRepository.existsByEmail(normalizedEmail)) {
@@ -61,32 +66,6 @@ public class UserService {
     public List<User> getAllUsers(Long requesterId) {
         requireAdmin(requesterId);
         return userRepository.findAll();
-    }
-
-    public User updateUserRole(Long targetUserId, Role newRole, Long requesterId) {
-        validateUserId(targetUserId);
-        User requester = requireAdmin(requesterId);
-        if (newRole == null) {
-            throw new InvalidUserInputException("Role must not be null");
-        }
-        if (newRole == Role.HEAD_ADMIN) {
-            throw new ForbiddenException("HEAD_ADMIN role cannot be assigned");
-        }
-
-        User targetUser = userRepository.findById(targetUserId)
-                .orElseThrow(() -> new UserNotFoundException(targetUserId));
-
-        if (targetUser.getRole() == Role.HEAD_ADMIN) {
-            throw new ForbiddenException("HEAD_ADMIN role cannot be changed");
-        }
-        if (targetUser.getRole() == newRole) {
-            throw new InvalidUserInputException("User already has role " + newRole);
-        }
-        if (targetUser.getRole() == Role.ADMIN && requester.getRole() != Role.HEAD_ADMIN) {
-            throw new ForbiddenException("Only HEAD_ADMIN can demote an admin");
-        }
-
-        return userRepository.save(targetUser.withRole(newRole));
     }
 
     public void deleteUser(Long targetUserId, Long requesterId) {
@@ -130,6 +109,14 @@ public class UserService {
 
     String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private User requireHeadAdmin(Long requesterId) {
+        User requester = requireRequester(requesterId);
+        if (requester.getRole() != Role.HEAD_ADMIN) {
+            throw new ForbiddenException("Only HEAD_ADMIN can create admin accounts");
+        }
+        return requester;
     }
 
     private User createUserWithRole(String email, String username, String rawPassword, Role role) {

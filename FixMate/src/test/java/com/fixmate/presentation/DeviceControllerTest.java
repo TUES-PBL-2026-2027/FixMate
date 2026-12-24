@@ -9,7 +9,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.fixmate.domain.Device;
-import com.fixmate.domain.Role;
 import com.fixmate.domain.User;
 import com.fixmate.repository.UserRepository;
 import com.fixmate.service.DeviceService;
@@ -189,8 +188,7 @@ class DeviceControllerTest {
     }
 
     private User createPromotedAdmin(User headAdmin, String email, String username) {
-        User created = userService.createUser(email, username, "StrongPassword1!");
-        return userService.updateUserRole(created.getId(), Role.ADMIN, headAdmin.getId());
+        return userService.createAdmin(email, username, "StrongPassword1!", headAdmin.getId());
     }
 
     private String bearer(User user) {

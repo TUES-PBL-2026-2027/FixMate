@@ -7,7 +7,6 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.fixmate.domain.Device;
-import com.fixmate.domain.Role;
 import com.fixmate.domain.User;
 import com.fixmate.domain.UserDevice;
 import com.fixmate.repository.DeviceRepository;
@@ -182,7 +181,6 @@ class DeviceServiceTest {
     }
 
     private User createPromotedAdmin(User headAdmin, String email, String username) {
-        User created = userService.createUser(email, username, "StrongPass1!");
-        return userService.updateUserRole(created.getId(), Role.ADMIN, headAdmin.getId());
+        return userService.createAdmin(email, username, "StrongPass1!", headAdmin.getId());
     }
 }

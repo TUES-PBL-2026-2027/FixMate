@@ -21,10 +21,6 @@ public class User {
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
     }
 
-    public User withRole(Role newRole) {
-        return new User(this.id, this.email, this.username, this.passwordHash, newRole, this.createdAt);
-    }
-
     public Long getId() {
         return id;
     }
