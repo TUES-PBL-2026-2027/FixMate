@@ -116,6 +116,18 @@ public class UserService {
         return requester;
     }
 
+    public User requireStandardUser(Long requesterId) {
+        User requester = requireRequester(requesterId);
+        if (requester.getRole() != Role.USER) {
+            throw new ForbiddenException("Only standard users can manage personal devices");
+        }
+        return requester;
+    }
+
+    public User requireAuthenticatedUser(Long requesterId) {
+        return requireRequester(requesterId);
+    }
+
     String normalizeEmail(String email) {
         return email.trim().toLowerCase(Locale.ROOT);
     }

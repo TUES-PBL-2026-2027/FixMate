@@ -1,11 +1,16 @@
 package com.fixmate.presentation;
 
 import com.fixmate.presentation.dto.ApiErrorResponse;
+import com.fixmate.service.exception.DeviceInUseException;
+import com.fixmate.service.exception.DeviceNotFoundException;
+import com.fixmate.service.exception.DuplicateDeviceException;
 import com.fixmate.service.exception.DuplicateEmailException;
 import com.fixmate.service.exception.ForbiddenException;
 import com.fixmate.service.exception.InvalidCredentialsException;
+import com.fixmate.service.exception.InvalidDeviceInputException;
 import com.fixmate.service.exception.InvalidTokenException;
 import com.fixmate.service.exception.InvalidUserInputException;
+import com.fixmate.service.exception.UserDeviceNotFoundException;
 import com.fixmate.service.exception.UserNotFoundException;
 import java.time.Clock;
 import java.time.Instant;
@@ -26,18 +31,18 @@ public class GlobalExceptionHandler {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
-    @ExceptionHandler(InvalidUserInputException.class)
-    public ResponseEntity<ApiErrorResponse> handleInvalidInput(InvalidUserInputException ex) {
+    @ExceptionHandler({InvalidUserInputException.class, InvalidDeviceInputException.class})
+    public ResponseEntity<ApiErrorResponse> handleInvalidInput(RuntimeException ex) {
         return buildErrorResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
 
-    @ExceptionHandler(DuplicateEmailException.class)
-    public ResponseEntity<ApiErrorResponse> handleDuplicateEmail(DuplicateEmailException ex) {
+    @ExceptionHandler({DuplicateEmailException.class, DuplicateDeviceException.class, DeviceInUseException.class})
+    public ResponseEntity<ApiErrorResponse> handleConflict(RuntimeException ex) {
         return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    @ExceptionHandler(UserNotFoundException.class)
-    public ResponseEntity<ApiErrorResponse> handleUserNotFound(UserNotFoundException ex) {
+    @ExceptionHandler({UserNotFoundException.class, DeviceNotFoundException.class, UserDeviceNotFoundException.class})
+    public ResponseEntity<ApiErrorResponse> handleNotFound(RuntimeException ex) {
         return buildErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage());
     }
 
