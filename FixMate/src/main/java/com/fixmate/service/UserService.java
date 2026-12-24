@@ -42,12 +42,12 @@ public class UserService {
         return createUserWithRole(email, username, rawPassword, Role.USER);
     }
 
-    public boolean createAdminIfMissing(String email, String username, String rawPassword) {
+    public boolean createHeadAdminIfMissing(String email, String username, String rawPassword) {
         String normalizedEmail = validateAndNormalizeEmail(email);
         if (userRepository.existsByEmail(normalizedEmail)) {
             return false;
         }
-        createUserWithRole(email, username, rawPassword, Role.ADMIN);
+        createUserWithRole(email, username, rawPassword, Role.HEAD_ADMIN);
         return true;
     }
 
@@ -65,36 +65,55 @@ public class UserService {
 
     public User updateUserRole(Long targetUserId, Role newRole, Long requesterId) {
         validateUserId(targetUserId);
-        requireAdmin(requesterId);
+        User requester = requireAdmin(requesterId);
         if (newRole == null) {
             throw new InvalidUserInputException("Role must not be null");
         }
-        if (requesterId.equals(targetUserId) && newRole != Role.ADMIN) {
-            throw new InvalidUserInputException("Admins cannot demote themselves");
+        if (newRole == Role.HEAD_ADMIN) {
+            throw new ForbiddenException("HEAD_ADMIN role cannot be assigned");
         }
 
         User targetUser = userRepository.findById(targetUserId)
                 .orElseThrow(() -> new UserNotFoundException(targetUserId));
+
+        if (targetUser.getRole() == Role.HEAD_ADMIN) {
+            throw new ForbiddenException("HEAD_ADMIN role cannot be changed");
+        }
         if (targetUser.getRole() == newRole) {
             throw new InvalidUserInputException("User already has role " + newRole);
         }
+        if (targetUser.getRole() == Role.ADMIN && requester.getRole() != Role.HEAD_ADMIN) {
+            throw new ForbiddenException("Only HEAD_ADMIN can demote an admin");
+        }
+
         return userRepository.save(targetUser.withRole(newRole));
     }
 
     public void deleteUser(Long targetUserId, Long requesterId) {
         validateUserId(targetUserId);
-        requireSelfOrAdmin(requesterId, targetUserId);
-        boolean deleted = userRepository.deleteById(targetUserId);
-        if (!deleted) {
-            throw new UserNotFoundException(targetUserId);
+        User requester = requireSelfOrAdmin(requesterId, targetUserId);
+
+        User targetUser = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new UserNotFoundException(targetUserId));
+
+        if (targetUser.getRole() == Role.HEAD_ADMIN) {
+            throw new ForbiddenException("HEAD_ADMIN account cannot be deleted");
         }
+        if (targetUser.getRole() == Role.ADMIN
+                && !requester.getId().equals(targetUser.getId())
+                && requester.getRole() != Role.HEAD_ADMIN) {
+            throw new ForbiddenException("Only HEAD_ADMIN can delete another admin");
+        }
+
+        userRepository.deleteById(targetUserId);
     }
 
-    public void requireAdmin(Long requesterId) {
+    public User requireAdmin(Long requesterId) {
         User requester = requireRequester(requesterId);
-        if (requester.getRole() != Role.ADMIN) {
+        if (!requester.getRole().isAdminOrHigher()) {
             throw new ForbiddenException("Admin access is required");
         }
+        return requester;
     }
 
     String normalizeEmail(String email) {
@@ -115,11 +134,12 @@ public class UserService {
         return userRepository.save(newUser);
     }
 
-    private void requireSelfOrAdmin(Long requesterId, Long targetUserId) {
+    private User requireSelfOrAdmin(Long requesterId, Long targetUserId) {
         User requester = requireRequester(requesterId);
-        if (!requester.getId().equals(targetUserId) && requester.getRole() != Role.ADMIN) {
+        if (!requester.getId().equals(targetUserId) && !requester.getRole().isAdminOrHigher()) {
             throw new ForbiddenException("You do not have permission to access this user");
         }
+        return requester;
     }
 
     private User requireRequester(Long requesterId) {

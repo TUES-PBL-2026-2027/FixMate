@@ -28,22 +28,22 @@ class AdminSeederTest {
     }
 
     @Test
-    void run_missingAdmin_createsAdminAccountOnceAndIsIdempotent() {
-        AdminSeeder seeder = new AdminSeeder(userService, "admin@fixmate.local", "admin", "AdminPassword123!");
+    void run_missingHeadAdmin_createsHeadAdminAccountOnceAndIsIdempotent() {
+        AdminSeeder seeder = new AdminSeeder(userService, "admin@fixmate.local", "head_admin", "AdminPassword123!");
 
         seeder.run(new DefaultApplicationArguments());
         seeder.run(new DefaultApplicationArguments());
 
         assertEquals(1, userRepository.findAll().size());
-        User admin = userRepository.findByEmail("admin@fixmate.local").orElseThrow();
-        assertEquals(Role.ADMIN, admin.getRole());
-        assertEquals("admin", admin.getUsername());
-        assertTrue(passwordHasher.matches("AdminPassword123!", admin.getPasswordHash()));
+        User headAdmin = userRepository.findByEmail("admin@fixmate.local").orElseThrow();
+        assertEquals(Role.HEAD_ADMIN, headAdmin.getRole());
+        assertEquals("head_admin", headAdmin.getUsername());
+        assertTrue(passwordHasher.matches("AdminPassword123!", headAdmin.getPasswordHash()));
     }
 
     @Test
     void run_blankAdminConfig_skipsSeedingWithoutError() {
-        AdminSeeder seeder = new AdminSeeder(userService, "", "admin", "");
+        AdminSeeder seeder = new AdminSeeder(userService, "", "head_admin", "");
 
         seeder.run(new DefaultApplicationArguments());
 

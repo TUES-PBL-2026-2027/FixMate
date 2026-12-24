@@ -73,12 +73,13 @@ class UserServiceTest {
     }
 
     @Test
-    void createAdminIfMissing_createsAdminOnceAndSkipsIfAlreadyExists() {
-        assertTrue(userService.createAdminIfMissing("admin@fixmate.local", "admin", "AdminPass1!"));
-        assertFalse(userService.createAdminIfMissing("ADMIN@fixmate.local", "admin", "AdminPass1!"));
+    void createHeadAdminIfMissing_createsHeadAdminOnceAndSkipsIfAlreadyExists() {
+        assertTrue(userService.createHeadAdminIfMissing("admin@fixmate.local", "head_admin", "AdminPass1!"));
+        assertFalse(userService.createHeadAdminIfMissing("ADMIN@fixmate.local", "head_admin", "AdminPass1!"));
 
-        User admin = userRepository.findByEmail("admin@fixmate.local").orElseThrow();
-        assertEquals(Role.ADMIN, admin.getRole());
+        User headAdmin = userRepository.findByEmail("admin@fixmate.local").orElseThrow();
+        assertEquals(Role.HEAD_ADMIN, headAdmin.getRole());
+        assertEquals("head_admin", headAdmin.getUsername());
     }
 
     @Test
@@ -152,12 +153,14 @@ class UserServiceTest {
     }
 
     @Test
-    void getUserById_selfOrAdmin_returnsUser() {
-        User admin = createSeededAdmin();
+    void getUserById_selfAdminOrHeadAdmin_returnsUser() {
+        User headAdmin = createSeededHeadAdmin();
+        User admin = createPromotedAdmin(headAdmin, "admin1@example.com", "admin1");
         User bob = userService.createUser("bob@example.com", "bob", "StrongPass1!");
 
         assertEquals(bob, userService.getUserById(bob.getId(), bob.getId()));
         assertEquals(bob, userService.getUserById(bob.getId(), admin.getId()));
+        assertEquals(bob, userService.getUserById(bob.getId(), headAdmin.getId()));
     }
 
     @Test
@@ -170,29 +173,28 @@ class UserServiceTest {
 
     @Test
     void getUserById_adminRequestingNonExistentId_throwsUserNotFoundException() {
-        User admin = createSeededAdmin();
+        User headAdmin = createSeededHeadAdmin();
 
-        assertThrows(UserNotFoundException.class, () -> userService.getUserById(99999L, admin.getId()));
+        assertThrows(UserNotFoundException.class, () -> userService.getUserById(99999L, headAdmin.getId()));
     }
 
     @Test
     void getUserById_nullOrNonPositiveId_throwsInvalidUserInputException() {
-        User admin = createSeededAdmin();
+        User headAdmin = createSeededHeadAdmin();
 
-        assertThrows(InvalidUserInputException.class, () -> userService.getUserById(null, admin.getId()));
-        assertThrows(InvalidUserInputException.class, () -> userService.getUserById(0L, admin.getId()));
-        assertThrows(InvalidUserInputException.class, () -> userService.getUserById(-5L, admin.getId()));
+        assertThrows(InvalidUserInputException.class, () -> userService.getUserById(null, headAdmin.getId()));
+        assertThrows(InvalidUserInputException.class, () -> userService.getUserById(0L, headAdmin.getId()));
+        assertThrows(InvalidUserInputException.class, () -> userService.getUserById(-5L, headAdmin.getId()));
     }
 
     @Test
-    void getAllUsers_asAdmin_returnsAllUsersInIdOrder() {
-        User admin = createSeededAdmin();
-        User first = userService.createUser("one@example.com", "userOne", "StrongPass1!");
-        User second = userService.createUser("two@example.com", "userTwo", "StrongPass2!");
+    void getAllUsers_asAdminOrHeadAdmin_returnsAllUsersInIdOrder() {
+        User headAdmin = createSeededHeadAdmin();
+        User admin = createPromotedAdmin(headAdmin, "one@example.com", "userOne");
+        User regular = userService.createUser("two@example.com", "userTwo", "StrongPass2!");
 
-        List<User> users = userService.getAllUsers(admin.getId());
-
-        assertEquals(List.of(admin, first, second), users);
+        assertEquals(List.of(headAdmin, admin, regular), userService.getAllUsers(headAdmin.getId()));
+        assertEquals(List.of(headAdmin, admin, regular), userService.getAllUsers(admin.getId()));
     }
 
     @Test
@@ -203,14 +205,60 @@ class UserServiceTest {
     }
 
     @Test
-    void updateUserRole_adminPromotesUser_updatesRole() {
-        User admin = createSeededAdmin();
-        User user = userService.createUser("bob@example.com", "bob", "StrongPass1!");
+    void updateUserRole_adminAndHeadAdminCanPromoteUser() {
+        User headAdmin = createSeededHeadAdmin();
+        User admin = createPromotedAdmin(headAdmin, "admin1@example.com", "admin1");
+        User bob = userService.createUser("bob@example.com", "bob", "StrongPass1!");
 
-        User promoted = userService.updateUserRole(user.getId(), Role.ADMIN, admin.getId());
+        User promoted = userService.updateUserRole(bob.getId(), Role.ADMIN, admin.getId());
 
         assertEquals(Role.ADMIN, promoted.getRole());
-        assertEquals(Role.ADMIN, userRepository.findById(user.getId()).orElseThrow().getRole());
+        assertEquals(Role.ADMIN, userRepository.findById(bob.getId()).orElseThrow().getRole());
+    }
+
+    @Test
+    void updateUserRole_headAdminDemotesAdmin_succeeds() {
+        User headAdmin = createSeededHeadAdmin();
+        User admin = createPromotedAdmin(headAdmin, "admin1@example.com", "admin1");
+
+        User demoted = userService.updateUserRole(admin.getId(), Role.USER, headAdmin.getId());
+
+        assertEquals(Role.USER, demoted.getRole());
+    }
+
+    @Test
+    void updateUserRole_regularAdminCannotDemoteAnyAdmin() {
+        User headAdmin = createSeededHeadAdmin();
+        User admin1 = createPromotedAdmin(headAdmin, "admin1@example.com", "admin1");
+        User admin2 = createPromotedAdmin(headAdmin, "admin2@example.com", "admin2");
+
+        assertThrows(
+                ForbiddenException.class,
+                () -> userService.updateUserRole(admin2.getId(), Role.USER, admin1.getId())
+        );
+        assertThrows(
+                ForbiddenException.class,
+                () -> userService.updateUserRole(admin1.getId(), Role.USER, admin1.getId())
+        );
+        assertThrows(
+                ForbiddenException.class,
+                () -> userService.updateUserRole(headAdmin.getId(), Role.USER, admin1.getId())
+        );
+    }
+
+    @Test
+    void updateUserRole_headAdminCannotBeDemotedOrAssigned() {
+        User headAdmin = createSeededHeadAdmin();
+        User user = userService.createUser("bob@example.com", "bob", "StrongPass1!");
+
+        assertThrows(
+                ForbiddenException.class,
+                () -> userService.updateUserRole(headAdmin.getId(), Role.USER, headAdmin.getId())
+        );
+        assertThrows(
+                ForbiddenException.class,
+                () -> userService.updateUserRole(user.getId(), Role.HEAD_ADMIN, headAdmin.getId())
+        );
     }
 
     @Test
@@ -222,53 +270,65 @@ class UserServiceTest {
     }
 
     @Test
-    void updateUserRole_adminDemotingSelf_throwsInvalidUserInputException() {
-        User admin = createSeededAdmin();
-
-        assertThrows(
-                InvalidUserInputException.class,
-                () -> userService.updateUserRole(admin.getId(), Role.USER, admin.getId())
-        );
-    }
-
-    @Test
     void updateUserRole_nullRoleOrMissingUser_throwsExpectedException() {
-        User admin = createSeededAdmin();
+        User headAdmin = createSeededHeadAdmin();
         User user = userService.createUser("bob@example.com", "bob", "StrongPass1!");
 
         assertThrows(
                 InvalidUserInputException.class,
-                () -> userService.updateUserRole(user.getId(), null, admin.getId())
+                () -> userService.updateUserRole(user.getId(), null, headAdmin.getId())
         );
         assertThrows(
                 UserNotFoundException.class,
-                () -> userService.updateUserRole(99999L, Role.ADMIN, admin.getId())
+                () -> userService.updateUserRole(99999L, Role.ADMIN, headAdmin.getId())
         );
     }
 
     @Test
     void updateUserRole_sameRoleAsCurrent_throwsInvalidUserInputException() {
-        User admin = createSeededAdmin();
+        User headAdmin = createSeededHeadAdmin();
         User user = userService.createUser("bob@example.com", "bob", "StrongPass1!");
 
         InvalidUserInputException ex = assertThrows(
                 InvalidUserInputException.class,
-                () -> userService.updateUserRole(user.getId(), Role.USER, admin.getId())
+                () -> userService.updateUserRole(user.getId(), Role.USER, headAdmin.getId())
         );
         assertEquals("User already has role USER", ex.getMessage());
     }
 
     @Test
-    void deleteUser_selfOrAdmin_removesUserFromRepository() {
-        User admin = createSeededAdmin();
+    void deleteUser_selfAdminAndHeadAdminRulesWorkCorrectly() {
+        User headAdmin = createSeededHeadAdmin();
+        User admin = createPromotedAdmin(headAdmin, "admin1@example.com", "admin1");
         User charlie = userService.createUser("charlie@example.com", "charlie", "StrongPass1!");
         User diana = userService.createUser("diana@example.com", "diana", "StrongPass1!");
 
         userService.deleteUser(charlie.getId(), charlie.getId());
         userService.deleteUser(diana.getId(), admin.getId());
+        userService.deleteUser(admin.getId(), headAdmin.getId());
 
         assertTrue(userRepository.findById(charlie.getId()).isEmpty());
         assertTrue(userRepository.findById(diana.getId()).isEmpty());
+        assertTrue(userRepository.findById(admin.getId()).isEmpty());
+    }
+
+    @Test
+    void deleteUser_headAdminCannotBeDeletedByAnyone() {
+        User headAdmin = createSeededHeadAdmin();
+        User admin = createPromotedAdmin(headAdmin, "admin1@example.com", "admin1");
+
+        assertThrows(ForbiddenException.class, () -> userService.deleteUser(headAdmin.getId(), headAdmin.getId()));
+        assertThrows(ForbiddenException.class, () -> userService.deleteUser(headAdmin.getId(), admin.getId()));
+        assertTrue(userRepository.findById(headAdmin.getId()).isPresent());
+    }
+
+    @Test
+    void deleteUser_regularAdminCannotDeleteAnotherAdmin() {
+        User headAdmin = createSeededHeadAdmin();
+        User admin1 = createPromotedAdmin(headAdmin, "admin1@example.com", "admin1");
+        User admin2 = createPromotedAdmin(headAdmin, "admin2@example.com", "admin2");
+
+        assertThrows(ForbiddenException.class, () -> userService.deleteUser(admin2.getId(), admin1.getId()));
     }
 
     @Test
@@ -280,14 +340,19 @@ class UserServiceTest {
     }
 
     @Test
-    void deleteUser_adminDeletingNonExistentId_throwsUserNotFoundException() {
-        User admin = createSeededAdmin();
+    void deleteUser_headAdminDeletingNonExistentId_throwsUserNotFoundException() {
+        User headAdmin = createSeededHeadAdmin();
 
-        assertThrows(UserNotFoundException.class, () -> userService.deleteUser(99999L, admin.getId()));
+        assertThrows(UserNotFoundException.class, () -> userService.deleteUser(99999L, headAdmin.getId()));
     }
 
-    private User createSeededAdmin() {
-        userService.createAdminIfMissing("admin@fixmate.local", "admin", "AdminPass1!");
+    private User createSeededHeadAdmin() {
+        userService.createHeadAdminIfMissing("admin@fixmate.local", "head_admin", "AdminPass1!");
         return userRepository.findByEmail("admin@fixmate.local").orElseThrow();
+    }
+
+    private User createPromotedAdmin(User headAdmin, String email, String username) {
+        User created = userService.createUser(email, username, "StrongPass1!");
+        return userService.updateUserRole(created.getId(), Role.ADMIN, headAdmin.getId());
     }
 }

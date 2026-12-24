@@ -23,7 +23,7 @@ public class AdminSeeder implements ApplicationRunner {
     public AdminSeeder(
             UserService userService,
             @Value("${fixmate.admin.email:}") String adminEmail,
-            @Value("${fixmate.admin.username:admin}") String adminUsername,
+            @Value("${fixmate.admin.username:head_admin}") String adminUsername,
             @Value("${fixmate.admin.password:}") String adminPassword
     ) {
         this.userService = Objects.requireNonNull(userService, "userService must not be null");
@@ -35,12 +35,12 @@ public class AdminSeeder implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         if (adminEmail == null || adminEmail.isBlank() || adminPassword == null || adminPassword.isBlank()) {
-            LOGGER.warn("Initial admin seed skipped because ADMIN_EMAIL or ADMIN_PASSWORD is not configured");
+            LOGGER.warn("Initial head admin seed skipped because ADMIN_EMAIL or ADMIN_PASSWORD is not configured");
             return;
         }
-        boolean created = userService.createAdminIfMissing(adminEmail, adminUsername, adminPassword);
+        boolean created = userService.createHeadAdminIfMissing(adminEmail, adminUsername, adminPassword);
         if (created) {
-            LOGGER.info("Seeded initial ADMIN account for {}", adminEmail);
+            LOGGER.info("Seeded initial HEAD_ADMIN account for {}", adminEmail);
         }
     }
 }

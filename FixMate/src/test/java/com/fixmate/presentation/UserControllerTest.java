@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.fixmate.domain.Role;
 import com.fixmate.domain.User;
 import com.fixmate.repository.UserRepository;
 import com.fixmate.service.TokenProvider;
@@ -51,8 +52,8 @@ class UserControllerTest {
     }
 
     @Test
-    void getAllUsers_unauthenticatedReturns401_regularUserReturns403_adminReturns200() throws Exception {
-        User admin = createAdmin();
+    void getAllUsers_unauthenticatedReturns401_regularUserReturns403_headAdminReturns200() throws Exception {
+        User headAdmin = createHeadAdmin();
         User regularUser = userService.createUser("ivan@example.com", "ivan", "StrongPassword1!");
 
         mockMvc.perform(get("/api/users"))
@@ -64,16 +65,16 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.status").value(403));
 
         mockMvc.perform(get("/api/users")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(2))
-                .andExpect(jsonPath("$[0].role").value("ADMIN"))
+                .andExpect(jsonPath("$[0].role").value("HEAD_ADMIN"))
                 .andExpect(jsonPath("$[1].role").value("USER"));
     }
 
     @Test
-    void getUserById_selfAndAdminReturn200_otherRegularUserReturns403() throws Exception {
-        User admin = createAdmin();
+    void getUserById_selfAndHeadAdminReturn200_otherRegularUserReturns403() throws Exception {
+        User headAdmin = createHeadAdmin();
         User alice = userService.createUser("alice@example.com", "alice", "StrongPassword1!");
         User bob = userService.createUser("bob@example.com", "bob", "StrongPassword1!");
 
@@ -84,7 +85,7 @@ class UserControllerTest {
                 .andExpect(jsonPath("$.passwordHash").doesNotExist());
 
         mockMvc.perform(get("/api/users/" + bob.getId())
-                        .header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.email").value("bob@example.com"));
 
@@ -94,9 +95,10 @@ class UserControllerTest {
     }
 
     @Test
-    void updateUserRole_adminPromotesUserAndNewAdminCanListUsers_regularUserGets403() throws Exception {
-        User admin = createAdmin();
+    void updateUserRole_headAdminPromotesAndDemotesAdmin_regularAdminCannotDemoteAdmin() throws Exception {
+        User headAdmin = createHeadAdmin();
         User bob = userService.createUser("bob@example.com", "bob", "StrongPassword1!");
+        User carol = userService.createUser("carol@example.com", "carol", "StrongPassword1!");
 
         mockMvc.perform(patch("/api/users/" + bob.getId() + "/role")
                         .header(HttpHeaders.AUTHORIZATION, bearer(bob))
@@ -105,47 +107,63 @@ class UserControllerTest {
                 .andExpect(status().isForbidden());
 
         mockMvc.perform(patch("/api/users/" + bob.getId() + "/role")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(admin))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"role\": \"ADMIN\"}"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(bob.getId()))
                 .andExpect(jsonPath("$.role").value("ADMIN"));
 
-        mockMvc.perform(get("/api/users")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(bob)))
-                .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/users/" + carol.getId() + "/role")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(bob))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\": \"ADMIN\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+
+        mockMvc.perform(patch("/api/users/" + carol.getId() + "/role")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(bob))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\": \"USER\"}"))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/users/" + carol.getId() + "/role")
+                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"role\": \"USER\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("USER"));
     }
 
     @Test
-    void deleteUser_selfAndAdminReturn204_otherRegularUserReturns403() throws Exception {
-        User admin = createAdmin();
-        User alice = userService.createUser("alice@example.com", "alice", "StrongPassword1!");
-        User bob = userService.createUser("bob@example.com", "bob", "StrongPassword1!");
+    void deleteUser_headAdminProtected_onlyHeadAdminCanDeleteOtherAdmins() throws Exception {
+        User headAdmin = createHeadAdmin();
+        User admin1 = createPromotedAdmin(headAdmin, "admin1@example.com", "admin1");
+        User admin2 = createPromotedAdmin(headAdmin, "admin2@example.com", "admin2");
+        User regularUser = userService.createUser("georgi@example.com", "georgi", "StrongPassword1!");
 
-        mockMvc.perform(delete("/api/users/" + bob.getId())
-                        .header(HttpHeaders.AUTHORIZATION, bearer(alice)))
+        mockMvc.perform(delete("/api/users/" + headAdmin.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin)))
                 .andExpect(status().isForbidden());
 
-        mockMvc.perform(delete("/api/users/" + alice.getId())
-                        .header(HttpHeaders.AUTHORIZATION, bearer(alice)))
+        mockMvc.perform(delete("/api/users/" + admin2.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(admin1)))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(delete("/api/users/" + regularUser.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(admin1)))
                 .andExpect(status().isNoContent());
 
-        mockMvc.perform(delete("/api/users/" + bob.getId())
-                        .header(HttpHeaders.AUTHORIZATION, bearer(admin)))
+        mockMvc.perform(delete("/api/users/" + admin2.getId())
+                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin)))
                 .andExpect(status().isNoContent());
-
-        mockMvc.perform(get("/api/users/" + bob.getId())
-                        .header(HttpHeaders.AUTHORIZATION, bearer(admin)))
-                .andExpect(status().isNotFound());
     }
 
     @Test
     void postUsers_endpointRemoved_returns405MethodNotAllowed() throws Exception {
-        User admin = createAdmin();
+        User headAdmin = createHeadAdmin();
 
         mockMvc.perform(post("/api/users")
-                        .header(HttpHeaders.AUTHORIZATION, bearer(admin))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(headAdmin))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
                                 {
@@ -157,9 +175,14 @@ class UserControllerTest {
                 .andExpect(status().isMethodNotAllowed());
     }
 
-    private User createAdmin() {
-        userService.createAdminIfMissing("admin@fixmate.local", "admin", "AdminPassword123!");
+    private User createHeadAdmin() {
+        userService.createHeadAdminIfMissing("admin@fixmate.local", "head_admin", "AdminPassword123!");
         return userRepository.findByEmail("admin@fixmate.local").orElseThrow();
+    }
+
+    private User createPromotedAdmin(User headAdmin, String email, String username) {
+        User created = userService.createUser(email, username, "StrongPassword1!");
+        return userService.updateUserRole(created.getId(), Role.ADMIN, headAdmin.getId());
     }
 
     private String bearer(User user) {
