@@ -110,7 +110,7 @@ class AuthServiceTest {
     @Test
     void getAuthenticatedUser_deletedOrMissingUser_throwsInvalidTokenException() {
         User created = userService.createUser("georgi@example.com", "georgi", "StrongPass1!");
-        userService.deleteUser(created.getId());
+        userService.deleteUser(created.getId(), created.getId());
 
         assertThrows(InvalidTokenException.class, () -> authService.getAuthenticatedUser(created.getId()));
         assertThrows(InvalidTokenException.class, () -> authService.getAuthenticatedUser(null));

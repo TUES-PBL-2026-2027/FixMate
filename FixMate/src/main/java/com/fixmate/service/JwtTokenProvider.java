@@ -75,6 +75,7 @@ public class JwtTokenProvider implements TokenProvider {
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("sub", String.valueOf(user.getId()));
         payload.put("email", user.getEmail());
+        payload.put("role", user.getRole().name());
         payload.put("iat", issuedAt.getEpochSecond());
         payload.put("exp", expiresAt.getEpochSecond());
 

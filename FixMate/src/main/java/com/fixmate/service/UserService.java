@@ -1,8 +1,11 @@
 package com.fixmate.service;
 
+import com.fixmate.domain.Role;
 import com.fixmate.domain.User;
 import com.fixmate.repository.UserRepository;
 import com.fixmate.service.exception.DuplicateEmailException;
+import com.fixmate.service.exception.ForbiddenException;
+import com.fixmate.service.exception.InvalidTokenException;
 import com.fixmate.service.exception.InvalidUserInputException;
 import com.fixmate.service.exception.UserNotFoundException;
 import java.nio.charset.StandardCharsets;
@@ -36,6 +39,69 @@ public class UserService {
     }
 
     public User createUser(String email, String username, String rawPassword) {
+        return createUserWithRole(email, username, rawPassword, Role.USER);
+    }
+
+    public boolean createAdminIfMissing(String email, String username, String rawPassword) {
+        String normalizedEmail = validateAndNormalizeEmail(email);
+        if (userRepository.existsByEmail(normalizedEmail)) {
+            return false;
+        }
+        createUserWithRole(email, username, rawPassword, Role.ADMIN);
+        return true;
+    }
+
+    public User getUserById(Long targetUserId, Long requesterId) {
+        validateUserId(targetUserId);
+        requireSelfOrAdmin(requesterId, targetUserId);
+        return userRepository.findById(targetUserId)
+                .orElseThrow(() -> new UserNotFoundException(targetUserId));
+    }
+
+    public List<User> getAllUsers(Long requesterId) {
+        requireAdmin(requesterId);
+        return userRepository.findAll();
+    }
+
+    public User updateUserRole(Long targetUserId, Role newRole, Long requesterId) {
+        validateUserId(targetUserId);
+        requireAdmin(requesterId);
+        if (newRole == null) {
+            throw new InvalidUserInputException("Role must not be null");
+        }
+        if (requesterId.equals(targetUserId) && newRole != Role.ADMIN) {
+            throw new InvalidUserInputException("Admins cannot demote themselves");
+        }
+
+        User targetUser = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new UserNotFoundException(targetUserId));
+        if (targetUser.getRole() == newRole) {
+            throw new InvalidUserInputException("User already has role " + newRole);
+        }
+        return userRepository.save(targetUser.withRole(newRole));
+    }
+
+    public void deleteUser(Long targetUserId, Long requesterId) {
+        validateUserId(targetUserId);
+        requireSelfOrAdmin(requesterId, targetUserId);
+        boolean deleted = userRepository.deleteById(targetUserId);
+        if (!deleted) {
+            throw new UserNotFoundException(targetUserId);
+        }
+    }
+
+    public void requireAdmin(Long requesterId) {
+        User requester = requireRequester(requesterId);
+        if (requester.getRole() != Role.ADMIN) {
+            throw new ForbiddenException("Admin access is required");
+        }
+    }
+
+    String normalizeEmail(String email) {
+        return email.trim().toLowerCase(Locale.ROOT);
+    }
+
+    private User createUserWithRole(String email, String username, String rawPassword, Role role) {
         String normalizedEmail = validateAndNormalizeEmail(email);
         String normalizedUsername = validateAndNormalizeUsername(username);
         validatePassword(rawPassword);
@@ -45,30 +111,23 @@ public class UserService {
         }
 
         String passwordHash = passwordHasher.hash(rawPassword);
-        User newUser = new User(null, normalizedEmail, normalizedUsername, passwordHash, Instant.now(clock));
+        User newUser = new User(null, normalizedEmail, normalizedUsername, passwordHash, role, Instant.now(clock));
         return userRepository.save(newUser);
     }
 
-    public User getUserById(Long id) {
-        validateUserId(id);
-        return userRepository.findById(id)
-                .orElseThrow(() -> new UserNotFoundException(id));
-    }
-
-    public List<User> getAllUsers() {
-        return userRepository.findAll();
-    }
-
-    public void deleteUser(Long id) {
-        validateUserId(id);
-        boolean deleted = userRepository.deleteById(id);
-        if (!deleted) {
-            throw new UserNotFoundException(id);
+    private void requireSelfOrAdmin(Long requesterId, Long targetUserId) {
+        User requester = requireRequester(requesterId);
+        if (!requester.getId().equals(targetUserId) && requester.getRole() != Role.ADMIN) {
+            throw new ForbiddenException("You do not have permission to access this user");
         }
     }
 
-    String normalizeEmail(String email) {
-        return email.trim().toLowerCase(Locale.ROOT);
+    private User requireRequester(Long requesterId) {
+        if (requesterId == null || requesterId <= 0) {
+            throw new InvalidTokenException("Authentication token subject is invalid");
+        }
+        return userRepository.findById(requesterId)
+                .orElseThrow(() -> new InvalidTokenException("Authenticated user no longer exists"));
     }
 
     private String validateAndNormalizeEmail(String email) {

@@ -2,6 +2,7 @@ package com.fixmate.presentation;
 
 import com.fixmate.presentation.dto.ApiErrorResponse;
 import com.fixmate.service.exception.DuplicateEmailException;
+import com.fixmate.service.exception.ForbiddenException;
 import com.fixmate.service.exception.InvalidCredentialsException;
 import com.fixmate.service.exception.InvalidTokenException;
 import com.fixmate.service.exception.InvalidUserInputException;
@@ -48,6 +49,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(InvalidTokenException.class)
     public ResponseEntity<ApiErrorResponse> handleInvalidToken(InvalidTokenException ex) {
         return buildErrorResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
+    }
+
+    @ExceptionHandler(ForbiddenException.class)
+    public ResponseEntity<ApiErrorResponse> handleForbidden(ForbiddenException ex) {
+        return buildErrorResponse(HttpStatus.FORBIDDEN, ex.getMessage());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

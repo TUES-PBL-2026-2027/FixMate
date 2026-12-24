@@ -9,18 +9,20 @@ public class User {
     private final String email;
     private final String username;
     private final String passwordHash;
+    private final Role role;
     private final Instant createdAt;
 
-    public User(Long id, String email, String username, String passwordHash, Instant createdAt) {
+    public User(Long id, String email, String username, String passwordHash, Role role, Instant createdAt) {
         this.id = id;
         this.email = Objects.requireNonNull(email, "email must not be null");
         this.username = Objects.requireNonNull(username, "username must not be null");
         this.passwordHash = Objects.requireNonNull(passwordHash, "passwordHash must not be null");
+        this.role = Objects.requireNonNull(role, "role must not be null");
         this.createdAt = Objects.requireNonNull(createdAt, "createdAt must not be null");
     }
 
-    public User withId(Long assignedId) {
-        return new User(assignedId, this.email, this.username, this.passwordHash, this.createdAt);
+    public User withRole(Role newRole) {
+        return new User(this.id, this.email, this.username, this.passwordHash, newRole, this.createdAt);
     }
 
     public Long getId() {
@@ -39,6 +41,10 @@ public class User {
         return passwordHash;
     }
 
+    public Role getRole() {
+        return role;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
@@ -55,12 +61,13 @@ public class User {
                 && Objects.equals(email, that.email)
                 && Objects.equals(username, that.username)
                 && Objects.equals(passwordHash, that.passwordHash)
+                && role == that.role
                 && Objects.equals(createdAt, that.createdAt);
     }
 
     @Override
     public int hashCode() {
-        return Objects.hash(id, email, username, passwordHash, createdAt);
+        return Objects.hash(id, email, username, passwordHash, role, createdAt);
     }
 
     @Override
@@ -69,6 +76,7 @@ public class User {
         return "User{id=" + id
                 + ", email='" + email + '\''
                 + ", username='" + username + '\''
+                + ", role=" + role
                 + ", createdAt=" + createdAt + '}';
     }
 }

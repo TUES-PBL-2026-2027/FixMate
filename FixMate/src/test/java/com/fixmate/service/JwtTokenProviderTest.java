@@ -3,6 +3,7 @@ package com.fixmate.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
+import com.fixmate.domain.Role;
 import com.fixmate.domain.User;
 import com.fixmate.service.exception.InvalidTokenException;
 import java.nio.charset.StandardCharsets;
@@ -33,7 +34,7 @@ class JwtTokenProviderTest {
         objectMapper = new ObjectMapper();
         Clock fixedClock = Clock.fixed(ISSUED_TIME, ZoneOffset.UTC);
         tokenProvider = new JwtTokenProvider(objectMapper, fixedClock, TEST_SECRET, ONE_HOUR_SECONDS);
-        sampleUser = new User(7L, "ivan@example.com", "ivan", "hashed", ISSUED_TIME);
+        sampleUser = new User(7L, "ivan@example.com", "ivan", "hashed", Role.USER, ISSUED_TIME);
     }
 
     @Test
