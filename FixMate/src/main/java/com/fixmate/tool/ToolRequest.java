@@ -4,11 +4,15 @@ import java.util.Collections;
 import java.util.Map;
 import java.util.Objects;
 
-public record ToolRequest(Long userId, Map<String, Object> arguments) {
+public record ToolRequest(Long userId, Long sessionId, Map<String, Object> arguments) {
 
     public ToolRequest {
         Objects.requireNonNull(userId, "userId must not be null");
         arguments = arguments == null ? Map.of() : Collections.unmodifiableMap(arguments);
+    }
+
+    public ToolRequest(Long userId, Map<String, Object> arguments) {
+        this(userId, null, arguments);
     }
 
     public String getStringArgument(String key) {

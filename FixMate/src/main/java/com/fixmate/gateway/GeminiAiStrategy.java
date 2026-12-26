@@ -84,7 +84,7 @@ public class GeminiAiStrategy implements AiClientStrategy {
             }
 
             appendModelFunctionCalls(contents, functionCalls);
-            appendToolResponses(contents, context.userId(), functionCalls);
+            appendToolResponses(contents, context.userId(), context.sessionId(), functionCalls);
         }
 
         throw new AiGatewayException("AI assistant exceeded maximum tool-calling steps");
@@ -193,6 +193,7 @@ public class GeminiAiStrategy implements AiClientStrategy {
     private void appendToolResponses(
             List<Map<String, Object>> contents,
             Long userId,
+            Long sessionId,
             List<JsonNode> functionCalls
     ) {
         List<Map<String, Object>> responseParts = new ArrayList<>();
@@ -202,7 +203,7 @@ public class GeminiAiStrategy implements AiClientStrategy {
                     ? objectMapper.convertValue(call.get("args"), MAP_TYPE)
                     : Map.of();
 
-            String toolOutput = toolRegistry.execute(toolName, new ToolRequest(userId, args));
+            String toolOutput = toolRegistry.execute(toolName, new ToolRequest(userId, sessionId, args));
             responseParts.add(Map.of(
                     "functionResponse", Map.of(
                             "name", toolName,

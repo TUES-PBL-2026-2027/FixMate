@@ -29,21 +29,21 @@ public class MockAiStrategy implements AiClientStrategy {
 
         String userInfo = toolRegistry.execute(
                 GetUserInfoTool.TOOL_NAME,
-                new ToolRequest(context.userId(), Map.of())
+                new ToolRequest(context.userId(), context.sessionId(), Map.of())
         );
         String greeting = buildGreeting(userInfo);
 
         if (context.userDeviceId() != null) {
             String manual = toolRegistry.execute(
                     GetDeviceManualTool.TOOL_NAME,
-                    new ToolRequest(context.userId(), Map.of("userDeviceId", context.userDeviceId()))
+                    new ToolRequest(context.userId(), context.sessionId(), Map.of("userDeviceId", context.userDeviceId()))
             );
             return greeting + " Here is what I found for your device:\n" + manual;
         }
 
         String devicesSummary = toolRegistry.execute(
                 GetUserDevicesTool.TOOL_NAME,
-                new ToolRequest(context.userId(), Map.of())
+                new ToolRequest(context.userId(), context.sessionId(), Map.of())
         );
         return greeting + " Here are your registered devices:\n" + devicesSummary
                 + "\nTell me which device has an issue and I will help diagnose it.";

@@ -2,6 +2,7 @@ package com.fixmate.presentation;
 
 import com.fixmate.gateway.AiGatewayException;
 import com.fixmate.presentation.dto.ApiErrorResponse;
+import com.fixmate.service.exception.ChatSessionNotFoundException;
 import com.fixmate.service.exception.DeviceInUseException;
 import com.fixmate.service.exception.DeviceNotFoundException;
 import com.fixmate.service.exception.DuplicateDeviceException;
@@ -43,7 +44,12 @@ public class GlobalExceptionHandler {
         return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage());
     }
 
-    @ExceptionHandler({UserNotFoundException.class, DeviceNotFoundException.class, UserDeviceNotFoundException.class})
+    @ExceptionHandler({
+            UserNotFoundException.class,
+            DeviceNotFoundException.class,
+            UserDeviceNotFoundException.class,
+            ChatSessionNotFoundException.class
+    })
     public ResponseEntity<ApiErrorResponse> handleNotFound(RuntimeException ex) {
         return buildErrorResponse(HttpStatus.NOT_FOUND, ex.getMessage());
     }

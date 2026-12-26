@@ -4,10 +4,12 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fixmate.domain.ChatSession;
 import com.fixmate.domain.Device;
 import com.fixmate.domain.Role;
 import com.fixmate.domain.User;
 import com.fixmate.domain.UserDevice;
+import com.fixmate.repository.ChatRepository;
 import com.fixmate.repository.DeviceRepository;
 import com.fixmate.repository.UserDeviceRepository;
 import com.fixmate.repository.UserRepository;
@@ -29,22 +31,25 @@ class AiToolRegistryTest {
     private final UserRepository userRepository;
     private final DeviceRepository deviceRepository;
     private final UserDeviceRepository userDeviceRepository;
+    private final ChatRepository chatRepository;
 
     @Autowired
     AiToolRegistryTest(
             AiToolRegistry toolRegistry,
             UserRepository userRepository,
             DeviceRepository deviceRepository,
-            UserDeviceRepository userDeviceRepository
+            UserDeviceRepository userDeviceRepository,
+            ChatRepository chatRepository
     ) {
         this.toolRegistry = toolRegistry;
         this.userRepository = userRepository;
         this.deviceRepository = deviceRepository;
         this.userDeviceRepository = userDeviceRepository;
+        this.chatRepository = chatRepository;
     }
 
     @Test
-    void registry_registersAllThreeCommandToolsAndExecutesThem() {
+    void registry_registersAllFourCommandToolsAndExecutesThem() {
         User alice = userRepository.save(new User(null, "alice@example.com", "alice", "hash", Role.USER, FIXED_TIME));
         User bob = userRepository.save(new User(null, "bob@example.com", "bob", "hash", Role.USER, FIXED_TIME));
         Device washer = deviceRepository.save(
@@ -53,10 +58,14 @@ class AiToolRegistryTest {
         UserDevice aliceWasher = userDeviceRepository.save(
                 new UserDevice(null, alice.getId(), washer, "SN-777", FIXED_TIME)
         );
+        ChatSession session = chatRepository.saveSession(
+                new ChatSession(null, alice.getId(), null, "New Chat", FIXED_TIME)
+        );
 
         assertTrue(toolRegistry.hasTool(GetUserInfoTool.TOOL_NAME));
         assertTrue(toolRegistry.hasTool(GetUserDevicesTool.TOOL_NAME));
         assertTrue(toolRegistry.hasTool(GetDeviceManualTool.TOOL_NAME));
+        assertTrue(toolRegistry.hasTool(LinkSessionDeviceTool.TOOL_NAME));
 
         String userInfo = toolRegistry.execute(GetUserInfoTool.TOOL_NAME, new ToolRequest(alice.getId(), Map.of()));
         assertTrue(userInfo.contains("alice"));
@@ -76,6 +85,19 @@ class AiToolRegistryTest {
                 new ToolRequest(bob.getId(), Map.of("userDeviceId", aliceWasher.getId()))
         );
         assertEquals("Device not found.", forbiddenManual);
+
+        String linked = toolRegistry.execute(
+                LinkSessionDeviceTool.TOOL_NAME,
+                new ToolRequest(alice.getId(), session.getId(), Map.of("userDeviceId", aliceWasher.getId()))
+        );
+        assertTrue(linked.contains("Linked this chat session"));
+        assertEquals(aliceWasher.getId(), chatRepository.findSessionById(session.getId()).orElseThrow().getUserDeviceId());
+
+        String noSession = toolRegistry.execute(
+                LinkSessionDeviceTool.TOOL_NAME,
+                new ToolRequest(alice.getId(), null, Map.of("userDeviceId", aliceWasher.getId()))
+        );
+        assertTrue(noSession.contains("no active chat session"));
     }
 
     @Test

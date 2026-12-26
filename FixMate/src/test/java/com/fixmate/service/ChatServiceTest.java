@@ -1,17 +1,23 @@
 package com.fixmate.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.fixmate.domain.ChatMessage;
+import com.fixmate.domain.ChatSession;
 import com.fixmate.domain.Device;
+import com.fixmate.domain.MessageSender;
 import com.fixmate.domain.User;
 import com.fixmate.domain.UserDevice;
 import com.fixmate.gateway.MockAiStrategy;
 import com.fixmate.repository.UserRepository;
+import com.fixmate.service.exception.ChatSessionNotFoundException;
 import com.fixmate.service.exception.ForbiddenException;
 import com.fixmate.service.exception.InvalidChatInputException;
 import com.fixmate.service.exception.UserDeviceNotFoundException;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -56,12 +62,45 @@ class ChatServiceTest {
     }
 
     @Test
+    void chatSessionLifecycle_createsSendsMessagesStoresHistoryAndDeletes() {
+        User headAdmin = createHeadAdmin();
+        User alice = userService.createUser("alice@example.com", "alice", "StrongPass1!");
+        User bob = userService.createUser("bob@example.com", "bob", "StrongPass1!");
+        Device washer = deviceService.createDevice(
+                "EcoBubble", "Washing Machine", "Samsung", "WW90T", "Error 4E: check water valve.", headAdmin.getId()
+        );
+        UserDevice owned = deviceService.addDeviceToUserList(washer.getId(), "SN-100", alice.getId());
+
+        ChatSession session = chatService.createSession(owned.getId(), null, alice.getId());
+        assertNotNull(session.getId());
+        assertEquals("Samsung EcoBubble", session.getTitle());
+        assertEquals(List.of(session), chatService.getUserSessions(alice.getId()));
+
+        ChatSessionReplyResult turn1 = chatService.sendMessageInSession(
+                session.getId(), "Shows error 4E", alice.getId()
+        );
+        assertEquals(MessageSender.USER, turn1.userMessage().getSender());
+        assertEquals(MessageSender.AI, turn1.aiMessage().getSender());
+        assertTrue(turn1.aiMessage().getContent().contains("Error 4E: check water valve."));
+
+        List<ChatMessage> history = chatService.getSessionMessages(session.getId(), alice.getId());
+        assertEquals(2, history.size());
+
+        assertThrows(ForbiddenException.class, () -> chatService.getSessionById(session.getId(), bob.getId()));
+        assertThrows(ForbiddenException.class, () -> chatService.deleteSession(session.getId(), bob.getId()));
+
+        chatService.deleteSession(session.getId(), alice.getId());
+        assertThrows(ChatSessionNotFoundException.class, () -> chatService.getSessionById(session.getId(), alice.getId()));
+    }
+
+    @Test
     void askAssistant_adminsCannotUseChat_throwsForbiddenException() {
         User headAdmin = createHeadAdmin();
         User admin = userService.createAdmin("admin1@fixmate.local", "admin1", "StrongPass1!", headAdmin.getId());
 
         assertThrows(ForbiddenException.class, () -> chatService.askAssistant(null, "Help me", headAdmin.getId()));
         assertThrows(ForbiddenException.class, () -> chatService.askAssistant(null, "Help me", admin.getId()));
+        assertThrows(ForbiddenException.class, () -> chatService.createSession(null, "Test", headAdmin.getId()));
     }
 
     @Test
