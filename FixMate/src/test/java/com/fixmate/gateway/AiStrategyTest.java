@@ -56,7 +56,7 @@ class AiStrategyTest {
     }
 
     @Test
-    void mockAiStrategy_usesToolsToGreetReadManualAndReturnServiceLink() {
+    void mockAiStrategy_usesToolsToGreetAndReadDeviceOrList() {
         User vesko = userRepository.save(new User(null, "vesko@example.com", "vesko", "hash", Role.USER, FIXED_TIME));
         Device washer = deviceRepository.save(
                 new Device(null, "EcoBubble", "Washing Machine", "Samsung", "WW90T", "Error 4E: check inlet hose.")
@@ -74,13 +74,14 @@ class AiStrategyTest {
         assertTrue(manualReply.contains("Hi vesko!"));
         assertTrue(manualReply.contains("Error 4E: check inlet hose."));
 
-        String serviceReply = strategy.generateReply(new AiConversationContext(
+        String devicesReply = strategy.generateReply(new AiConversationContext(
                 vesko.getId(),
-                owned.getId(),
+                null,
                 "system",
-                List.of(new AiTurn(MessageSender.USER, "I need to book a service repair"))
+                List.of(new AiTurn(MessageSender.USER, "What devices do I have?"))
         ));
-        assertTrue(serviceReply.contains("https://service.fixmate.local/book"));
+        assertTrue(devicesReply.contains("Hi vesko!"));
+        assertTrue(devicesReply.contains("EcoBubble"));
     }
 
     @Test

@@ -23,7 +23,8 @@ public class AiGatewayConfig {
             ObjectMapper objectMapper,
             @Value("${fixmate.ai.provider:auto}") String provider,
             @Value("${fixmate.ai.gemini.api-key:}") String geminiApiKey,
-            @Value("${fixmate.ai.gemini.model:gemini-2.5-flash}") String geminiModel
+            @Value("${fixmate.ai.gemini.model:gemini-2.5-flash}") String geminiModel,
+            @Value("${fixmate.ai.gemini.base-url}") String geminiBaseUrl
     ) {
         String normalizedProvider = provider == null ? "auto" : provider.trim().toLowerCase(Locale.ROOT);
         boolean hasApiKey = geminiApiKey != null && !geminiApiKey.isBlank();
@@ -39,7 +40,7 @@ public class AiGatewayConfig {
                     httpClient,
                     geminiApiKey,
                     geminiModel,
-                    GeminiAiStrategy.DEFAULT_BASE_URL
+                    geminiBaseUrl
             );
         }
 

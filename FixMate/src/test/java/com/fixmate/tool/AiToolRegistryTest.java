@@ -44,7 +44,7 @@ class AiToolRegistryTest {
     }
 
     @Test
-    void registry_registersAllFourCommandToolsAndExecutesThem() {
+    void registry_registersAllThreeCommandToolsAndExecutesThem() {
         User alice = userRepository.save(new User(null, "alice@example.com", "alice", "hash", Role.USER, FIXED_TIME));
         User bob = userRepository.save(new User(null, "bob@example.com", "bob", "hash", Role.USER, FIXED_TIME));
         Device washer = deviceRepository.save(
@@ -57,7 +57,6 @@ class AiToolRegistryTest {
         assertTrue(toolRegistry.hasTool(GetUserInfoTool.TOOL_NAME));
         assertTrue(toolRegistry.hasTool(GetUserDevicesTool.TOOL_NAME));
         assertTrue(toolRegistry.hasTool(GetDeviceManualTool.TOOL_NAME));
-        assertTrue(toolRegistry.hasTool(GetServiceLinkTool.TOOL_NAME));
 
         String userInfo = toolRegistry.execute(GetUserInfoTool.TOOL_NAME, new ToolRequest(alice.getId(), Map.of()));
         assertTrue(userInfo.contains("alice"));
@@ -77,12 +76,6 @@ class AiToolRegistryTest {
                 new ToolRequest(bob.getId(), Map.of("userDeviceId", aliceWasher.getId()))
         );
         assertEquals("Device not found.", forbiddenManual);
-
-        String serviceLink = toolRegistry.execute(
-                GetServiceLinkTool.TOOL_NAME,
-                new ToolRequest(alice.getId(), Map.of("brand", "Samsung", "category", "Washing Machine"))
-        );
-        assertTrue(serviceLink.contains("https://service.fixmate.local/book?brand=samsung"));
     }
 
     @Test
@@ -90,7 +83,10 @@ class AiToolRegistryTest {
         String output = toolRegistry.execute("non_existent_tool", new ToolRequest(1L, Map.of()));
         assertEquals("Unknown tool: non_existent_tool", output);
 
-        AgentTool duplicate = new GetServiceLinkTool();
-        assertThrows(IllegalStateException.class, () -> new AiToolRegistry(List.of(duplicate, new GetServiceLinkTool())));
+        AgentTool duplicate = new GetUserInfoTool(userRepository);
+        assertThrows(
+                IllegalStateException.class,
+                () -> new AiToolRegistry(List.of(duplicate, new GetUserInfoTool(userRepository)))
+        );
     }
 }

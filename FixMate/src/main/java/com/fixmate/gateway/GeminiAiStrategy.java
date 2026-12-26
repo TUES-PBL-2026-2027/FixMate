@@ -23,7 +23,6 @@ import tools.jackson.databind.ObjectMapper;
 public class GeminiAiStrategy implements AiClientStrategy {
 
     public static final String STRATEGY_NAME = "gemini";
-    public static final String DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta/models";
 
     private static final int MAX_TOOL_ROUNDS = 5;
     private static final int HTTP_OK_MIN = 200;
@@ -56,9 +55,12 @@ public class GeminiAiStrategy implements AiClientStrategy {
         if (model == null || model.isBlank()) {
             throw new IllegalArgumentException("Gemini model must not be blank");
         }
+        if (baseUrl == null || baseUrl.isBlank()) {
+            throw new IllegalArgumentException("Gemini baseUrl must not be blank");
+        }
         this.apiKey = apiKey.trim();
         this.model = model.trim();
-        this.baseUrl = Objects.requireNonNull(baseUrl, "baseUrl must not be null");
+        this.baseUrl = baseUrl.trim();
     }
 
     @Override

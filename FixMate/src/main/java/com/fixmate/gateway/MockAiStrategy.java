@@ -2,21 +2,15 @@ package com.fixmate.gateway;
 
 import com.fixmate.tool.AiToolRegistry;
 import com.fixmate.tool.GetDeviceManualTool;
-import com.fixmate.tool.GetServiceLinkTool;
 import com.fixmate.tool.GetUserDevicesTool;
 import com.fixmate.tool.GetUserInfoTool;
 import com.fixmate.tool.ToolRequest;
-import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 
 public class MockAiStrategy implements AiClientStrategy {
 
     public static final String STRATEGY_NAME = "mock";
-    private static final List<String> SERVICE_KEYWORDS = List.of(
-            "service", "repair", "appointment", "book", "technician", "сервиз", "ремонт", "час"
-    );
 
     private final AiToolRegistry toolRegistry;
 
@@ -38,15 +32,6 @@ public class MockAiStrategy implements AiClientStrategy {
                 new ToolRequest(context.userId(), Map.of())
         );
         String greeting = buildGreeting(userInfo);
-        String latestMessage = context.latestUserMessage();
-
-        if (asksForService(latestMessage)) {
-            String serviceLink = toolRegistry.execute(
-                    GetServiceLinkTool.TOOL_NAME,
-                    new ToolRequest(context.userId(), Map.of())
-            );
-            return greeting + " " + serviceLink;
-        }
 
         if (context.userDeviceId() != null) {
             String manual = toolRegistry.execute(
@@ -61,7 +46,7 @@ public class MockAiStrategy implements AiClientStrategy {
                 new ToolRequest(context.userId(), Map.of())
         );
         return greeting + " Here are your registered devices:\n" + devicesSummary
-                + "\nTell me which device has an issue or ask for a service link.";
+                + "\nTell me which device has an issue and I will help diagnose it.";
     }
 
     private String buildGreeting(String userInfo) {
@@ -76,10 +61,5 @@ public class MockAiStrategy implements AiClientStrategy {
             }
         }
         return "Hi!";
-    }
-
-    private boolean asksForService(String message) {
-        String lowered = message.toLowerCase(Locale.ROOT);
-        return SERVICE_KEYWORDS.stream().anyMatch(lowered::contains);
     }
 }
