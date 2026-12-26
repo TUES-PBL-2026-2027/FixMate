@@ -124,6 +124,24 @@ class ChatServiceTest {
         assertThrows(UserDeviceNotFoundException.class, () -> chatService.askAssistant(99999L, "Help", bob.getId()));
     }
 
+    @Test
+    void getUserDeviceSessions_returnsOnlySessionsForThatDeviceAndEnforcesOwnership() {
+        User headAdmin = createHeadAdmin();
+        User alice = userService.createUser("alice@example.com", "alice", "StrongPass1!");
+        User bob = userService.createUser("bob@example.com", "bob", "StrongPass1!");
+        Device washer = deviceService.createDevice("Washer", "Laundry", "LG", "F4V", "Manual", headAdmin.getId());
+        Device dryer = deviceService.createDevice("Dryer", "Laundry", "Bosch", "WTW85", "Manual", headAdmin.getId());
+        UserDevice aliceWasher = deviceService.addDeviceToUserList(washer.getId(), "SN-1", alice.getId());
+        UserDevice aliceDryer = deviceService.addDeviceToUserList(dryer.getId(), "SN-2", alice.getId());
+
+        ChatSession washerSession = chatService.createSession(aliceWasher.getId(), "Washer help", alice.getId());
+        chatService.createSession(aliceDryer.getId(), "Dryer help", alice.getId());
+        chatService.createSession(null, "General help", alice.getId());
+
+        assertEquals(List.of(washerSession), chatService.getUserDeviceSessions(aliceWasher.getId(), alice.getId()));
+        assertThrows(ForbiddenException.class, () -> chatService.getUserDeviceSessions(aliceWasher.getId(), bob.getId()));
+    }
+
     private User createHeadAdmin() {
         userService.createHeadAdminIfMissing("admin@fixmate.local", "head_admin", "AdminPass1!");
         return userRepository.findByEmail("admin@fixmate.local").orElseThrow();

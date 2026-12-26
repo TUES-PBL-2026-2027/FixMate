@@ -124,6 +124,14 @@ class ChatControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.length()").value(1));
 
+        mockMvc.perform(get("/api/chat/sessions")
+                        .param("userDeviceId", String.valueOf(userDevice.getId()))
+                        .header(HttpHeaders.AUTHORIZATION, bearer(vesko)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(sessionId))
+                .andExpect(jsonPath("$[0].userDeviceId").value(userDevice.getId()));
+
         mockMvc.perform(get("/api/chat/sessions/" + sessionId)
                         .header(HttpHeaders.AUTHORIZATION, bearer(otherUser)))
                 .andExpect(status().isForbidden());

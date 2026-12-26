@@ -22,6 +22,7 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestAttribute;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.support.ServletUriComponentsBuilder;
 
@@ -66,9 +67,13 @@ public class ChatController {
 
     @GetMapping("/sessions")
     public ResponseEntity<List<ChatSessionResponse>> getMySessions(
+            @RequestParam(required = false) Long userDeviceId,
             @RequestAttribute(JwtAuthenticationInterceptor.AUTHENTICATED_USER_ID_ATTRIBUTE) Long requesterId
     ) {
-        List<ChatSessionResponse> sessions = chatService.getUserSessions(requesterId).stream()
+        List<ChatSession> result = userDeviceId != null
+                ? chatService.getUserDeviceSessions(userDeviceId, requesterId)
+                : chatService.getUserSessions(requesterId);
+        List<ChatSessionResponse> sessions = result.stream()
                 .map(ChatSessionResponse::from)
                 .toList();
         return ResponseEntity.ok(sessions);

@@ -13,6 +13,8 @@ public interface ChatRepository {
 
     List<ChatSession> findAllSessionsByUserId(Long userId);
 
+    List<ChatSession> findAllSessionsByUserDeviceId(Long userDeviceId);
+
     boolean updateSessionDevice(Long sessionId, Long userDeviceId);
 
     boolean deleteSessionById(Long sessionId);

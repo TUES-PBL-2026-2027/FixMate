@@ -88,6 +88,17 @@ public class JpaChatRepository implements ChatRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<ChatSession> findAllSessionsByUserDeviceId(Long userDeviceId) {
+        if (userDeviceId == null) {
+            return List.of();
+        }
+        return springDataChatSessionRepository.findAllByUserDeviceIdOrderByIdAsc(userDeviceId).stream()
+                .map(ChatSessionEntity::toDomain)
+                .toList();
+    }
+
+    @Override
     @Transactional
     public boolean updateSessionDevice(Long sessionId, Long userDeviceId) {
         if (sessionId == null) {

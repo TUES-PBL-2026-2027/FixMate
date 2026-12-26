@@ -75,6 +75,8 @@ class JpaChatRepositoryTest {
 
         assertEquals(List.of(m1, m2), chatRepository.findMessagesBySessionId(session.getId()));
         assertEquals(List.of(updated), chatRepository.findAllSessionsByUserId(alice.getId()));
+        assertEquals(List.of(updated), chatRepository.findAllSessionsByUserDeviceId(owned.getId()));
+        assertEquals(List.of(), chatRepository.findAllSessionsByUserDeviceId(owned.getId() + 1));
 
         assertTrue(chatRepository.deleteSessionById(session.getId()));
         assertTrue(chatRepository.findSessionById(session.getId()).isEmpty());

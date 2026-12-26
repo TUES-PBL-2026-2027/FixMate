@@ -101,6 +101,12 @@ public class ChatService {
         return chatRepository.findAllSessionsByUserId(user.getId());
     }
 
+    public List<ChatSession> getUserDeviceSessions(Long userDeviceId, Long requesterId) {
+        User user = userService.requireStandardUser(requesterId);
+        verifyOwnedUserDevice(userDeviceId, user.getId());
+        return chatRepository.findAllSessionsByUserDeviceId(userDeviceId);
+    }
+
     public ChatSession getSessionById(Long sessionId, Long requesterId) {
         User user = userService.requireStandardUser(requesterId);
         return requireOwnedSession(sessionId, user.getId());
@@ -166,7 +172,7 @@ public class ChatService {
     }
 
     private UserDevice verifyOwnedUserDevice(Long userDeviceId, Long userId) {
-        if (userDeviceId <= 0) {
+        if (userDeviceId == null || userDeviceId <= 0) {
             throw new InvalidChatInputException("User device id must be a positive number");
         }
         UserDevice userDevice = userDeviceRepository.findById(userDeviceId)

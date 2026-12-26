@@ -6,4 +6,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface SpringDataChatSessionRepository extends JpaRepository<ChatSessionEntity, Long> {
 
     List<ChatSessionEntity> findAllByUserIdOrderByIdAsc(Long userId);
+
+    List<ChatSessionEntity> findAllByUserDeviceIdOrderByIdAsc(Long userDeviceId);
 }
