@@ -15,6 +15,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -24,6 +26,7 @@ public class GeminiAiStrategy implements AiClientStrategy {
 
     public static final String STRATEGY_NAME = "gemini";
 
+    private static final Logger LOGGER = LoggerFactory.getLogger(GeminiAiStrategy.class);
     private static final int MAX_TOOL_ROUNDS = 5;
     private static final int HTTP_OK_MIN = 200;
     private static final int HTTP_OK_MAX = 299;
@@ -83,7 +86,7 @@ public class GeminiAiStrategy implements AiClientStrategy {
                 return extractTextReply(parts);
             }
 
-            appendModelFunctionCalls(contents, functionCalls);
+            appendModelFunctionCalls(contents, parts);
             appendToolResponses(contents, context.userId(), context.sessionId(), functionCalls);
         }
 
@@ -108,10 +111,21 @@ public class GeminiAiStrategy implements AiClientStrategy {
             Map<String, Object> declaration = new LinkedHashMap<>();
             declaration.put("name", tool.name());
             declaration.put("description", tool.description());
-            declaration.put("parameters", tool.parametersSchema());
+            Map<String, Object> schema = tool.parametersSchema();
+            if (hasSchemaProperties(schema)) {
+                declaration.put("parameters", schema);
+            }
             declarations.add(declaration);
         }
         return declarations;
+    }
+
+    private boolean hasSchemaProperties(Map<String, Object> schema) {
+        if (schema == null || schema.isEmpty()) {
+            return false;
+        }
+        Object properties = schema.get("properties");
+        return !(properties instanceof Map<?, ?> propsMap && propsMap.isEmpty());
     }
 
     private JsonNode sendGenerateContentRequest(
@@ -138,6 +152,7 @@ public class GeminiAiStrategy implements AiClientStrategy {
 
         HttpResponse<String> response = executeHttpRequest(httpRequest);
         if (response.statusCode() < HTTP_OK_MIN || response.statusCode() > HTTP_OK_MAX) {
+            LOGGER.warn("Gemini API error {}: {}", response.statusCode(), response.body());
             throw new AiGatewayException("Gemini API request failed with HTTP status " + response.statusCode());
         }
 
@@ -181,11 +196,12 @@ public class GeminiAiStrategy implements AiClientStrategy {
         return calls;
     }
 
-    private void appendModelFunctionCalls(List<Map<String, Object>> contents, List<JsonNode> functionCalls) {
+    private void appendModelFunctionCalls(List<Map<String, Object>> contents, JsonNode parts) {
         List<Map<String, Object>> modelParts = new ArrayList<>();
-        for (JsonNode call : functionCalls) {
-            Map<String, Object> callMap = objectMapper.convertValue(call, MAP_TYPE);
-            modelParts.add(Map.of("functionCall", callMap));
+        for (JsonNode part : parts) {
+            if (part.has("functionCall")) {
+                modelParts.add(objectMapper.convertValue(part, MAP_TYPE));
+            }
         }
         contents.add(Map.of("role", "model", "parts", modelParts));
     }
