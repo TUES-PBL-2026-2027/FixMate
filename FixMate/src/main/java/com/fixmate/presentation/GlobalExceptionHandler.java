@@ -1,11 +1,13 @@
 package com.fixmate.presentation;
 
+import com.fixmate.gateway.AiGatewayException;
 import com.fixmate.presentation.dto.ApiErrorResponse;
 import com.fixmate.service.exception.DeviceInUseException;
 import com.fixmate.service.exception.DeviceNotFoundException;
 import com.fixmate.service.exception.DuplicateDeviceException;
 import com.fixmate.service.exception.DuplicateEmailException;
 import com.fixmate.service.exception.ForbiddenException;
+import com.fixmate.service.exception.InvalidChatInputException;
 import com.fixmate.service.exception.InvalidCredentialsException;
 import com.fixmate.service.exception.InvalidDeviceInputException;
 import com.fixmate.service.exception.InvalidTokenException;
@@ -31,7 +33,7 @@ public class GlobalExceptionHandler {
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
-    @ExceptionHandler({InvalidUserInputException.class, InvalidDeviceInputException.class})
+    @ExceptionHandler({InvalidUserInputException.class, InvalidDeviceInputException.class, InvalidChatInputException.class})
     public ResponseEntity<ApiErrorResponse> handleInvalidInput(RuntimeException ex) {
         return buildErrorResponse(HttpStatus.BAD_REQUEST, ex.getMessage());
     }
@@ -59,6 +61,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<ApiErrorResponse> handleForbidden(ForbiddenException ex) {
         return buildErrorResponse(HttpStatus.FORBIDDEN, ex.getMessage());
+    }
+
+    @ExceptionHandler(AiGatewayException.class)
+    public ResponseEntity<ApiErrorResponse> handleAiGatewayError(AiGatewayException ex) {
+        return buildErrorResponse(HttpStatus.BAD_GATEWAY, ex.getMessage());
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

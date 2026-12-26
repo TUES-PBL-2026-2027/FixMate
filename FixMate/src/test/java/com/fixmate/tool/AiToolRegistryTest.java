@@ -1,0 +1,96 @@
+package com.fixmate.tool;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.fixmate.domain.Device;
+import com.fixmate.domain.Role;
+import com.fixmate.domain.User;
+import com.fixmate.domain.UserDevice;
+import com.fixmate.repository.DeviceRepository;
+import com.fixmate.repository.UserDeviceRepository;
+import com.fixmate.repository.UserRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.transaction.annotation.Transactional;
+
+@SpringBootTest
+@Transactional
+class AiToolRegistryTest {
+
+    private static final Instant FIXED_TIME = Instant.parse("2026-04-05T10:00:00Z");
+
+    private final AiToolRegistry toolRegistry;
+    private final UserRepository userRepository;
+    private final DeviceRepository deviceRepository;
+    private final UserDeviceRepository userDeviceRepository;
+
+    @Autowired
+    AiToolRegistryTest(
+            AiToolRegistry toolRegistry,
+            UserRepository userRepository,
+            DeviceRepository deviceRepository,
+            UserDeviceRepository userDeviceRepository
+    ) {
+        this.toolRegistry = toolRegistry;
+        this.userRepository = userRepository;
+        this.deviceRepository = deviceRepository;
+        this.userDeviceRepository = userDeviceRepository;
+    }
+
+    @Test
+    void registry_registersAllFourCommandToolsAndExecutesThem() {
+        User alice = userRepository.save(new User(null, "alice@example.com", "alice", "hash", Role.USER, FIXED_TIME));
+        User bob = userRepository.save(new User(null, "bob@example.com", "bob", "hash", Role.USER, FIXED_TIME));
+        Device washer = deviceRepository.save(
+                new Device(null, "EcoBubble", "Washing Machine", "Samsung", "WW90T", "Error 4E: open the water tap.")
+        );
+        UserDevice aliceWasher = userDeviceRepository.save(
+                new UserDevice(null, alice.getId(), washer, "SN-777", FIXED_TIME)
+        );
+
+        assertTrue(toolRegistry.hasTool(GetUserInfoTool.TOOL_NAME));
+        assertTrue(toolRegistry.hasTool(GetUserDevicesTool.TOOL_NAME));
+        assertTrue(toolRegistry.hasTool(GetDeviceManualTool.TOOL_NAME));
+        assertTrue(toolRegistry.hasTool(GetServiceLinkTool.TOOL_NAME));
+
+        String userInfo = toolRegistry.execute(GetUserInfoTool.TOOL_NAME, new ToolRequest(alice.getId(), Map.of()));
+        assertTrue(userInfo.contains("alice"));
+
+        String devices = toolRegistry.execute(GetUserDevicesTool.TOOL_NAME, new ToolRequest(alice.getId(), Map.of()));
+        assertTrue(devices.contains("EcoBubble"));
+        assertTrue(devices.contains("SN-777"));
+
+        String manual = toolRegistry.execute(
+                GetDeviceManualTool.TOOL_NAME,
+                new ToolRequest(alice.getId(), Map.of("userDeviceId", aliceWasher.getId()))
+        );
+        assertTrue(manual.contains("Error 4E: open the water tap."));
+
+        String forbiddenManual = toolRegistry.execute(
+                GetDeviceManualTool.TOOL_NAME,
+                new ToolRequest(bob.getId(), Map.of("userDeviceId", aliceWasher.getId()))
+        );
+        assertEquals("Device not found.", forbiddenManual);
+
+        String serviceLink = toolRegistry.execute(
+                GetServiceLinkTool.TOOL_NAME,
+                new ToolRequest(alice.getId(), Map.of("brand", "Samsung", "category", "Washing Machine"))
+        );
+        assertTrue(serviceLink.contains("https://service.fixmate.local/book?brand=samsung"));
+    }
+
+    @Test
+    void registry_unknownToolReturnsFriendlyMessageAndRejectsDuplicates() {
+        String output = toolRegistry.execute("non_existent_tool", new ToolRequest(1L, Map.of()));
+        assertEquals("Unknown tool: non_existent_tool", output);
+
+        AgentTool duplicate = new GetServiceLinkTool();
+        assertThrows(IllegalStateException.class, () -> new AiToolRegistry(List.of(duplicate, new GetServiceLinkTool())));
+    }
+}

@@ -25,7 +25,9 @@ public class WebConfig implements WebMvcConfigurer {
                         "/api/users",
                         "/api/users/**",
                         "/api/devices",
-                        "/api/devices/**"
+                        "/api/devices/**",
+                        "/api/chat",
+                        "/api/chat/**"
                 );
     }
 }
