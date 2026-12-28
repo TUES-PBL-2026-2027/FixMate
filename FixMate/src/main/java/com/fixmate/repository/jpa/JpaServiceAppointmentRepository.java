@@ -100,12 +100,20 @@ public class JpaServiceAppointmentRepository implements ServiceAppointmentReposi
     @Override
     @Transactional(readOnly = true)
     public List<LocalDateTime> findBookedSlotsBetween(LocalDateTime start, LocalDateTime end) {
+        return findActiveAppointmentsBetween(start, end).stream()
+                .map(ServiceAppointment::getScheduledAt)
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ServiceAppointment> findActiveAppointmentsBetween(LocalDateTime start, LocalDateTime end) {
         Objects.requireNonNull(start, "start must not be null");
         Objects.requireNonNull(end, "end must not be null");
         return springDataServiceAppointmentRepository
                 .findAllByScheduledAtBetweenAndStatusIn(start, end, ACTIVE_STATUSES)
                 .stream()
-                .map(ServiceAppointmentEntity::getScheduledAt)
+                .map(ServiceAppointmentEntity::toDomain)
                 .toList();
     }
 

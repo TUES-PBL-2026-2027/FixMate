@@ -6,6 +6,7 @@ import com.fixmate.domain.User;
 import com.fixmate.domain.UserDevice;
 import com.fixmate.repository.ServiceAppointmentRepository;
 import com.fixmate.repository.UserDeviceRepository;
+import com.fixmate.repository.UserRepository;
 import com.fixmate.service.exception.AppointmentNotFoundException;
 import com.fixmate.service.exception.AppointmentSlotUnavailableException;
 import com.fixmate.service.exception.ForbiddenException;
@@ -33,13 +34,17 @@ public class ServiceAppointmentService {
 
     private final ServiceAppointmentRepository appointmentRepository;
     private final UserDeviceRepository userDeviceRepository;
+    private final UserRepository userRepository;
     private final UserService userService;
+    private final AppointmentEmailService appointmentEmailService;
     private final Clock clock;
 
     public ServiceAppointmentService(
             ServiceAppointmentRepository appointmentRepository,
             UserDeviceRepository userDeviceRepository,
+            UserRepository userRepository,
             UserService userService,
+            AppointmentEmailService appointmentEmailService,
             Clock clock
     ) {
         this.appointmentRepository = Objects.requireNonNull(
@@ -50,7 +55,12 @@ public class ServiceAppointmentService {
                 userDeviceRepository,
                 "userDeviceRepository must not be null"
         );
+        this.userRepository = Objects.requireNonNull(userRepository, "userRepository must not be null");
         this.userService = Objects.requireNonNull(userService, "userService must not be null");
+        this.appointmentEmailService = Objects.requireNonNull(
+                appointmentEmailService,
+                "appointmentEmailService must not be null"
+        );
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
     }
 
@@ -86,7 +96,7 @@ public class ServiceAppointmentService {
             Long requesterId
     ) {
         User user = userService.requireStandardUser(requesterId);
-        verifyOwnedUserDevice(userDeviceId, user.getId());
+        UserDevice userDevice = verifyOwnedUserDevice(userDeviceId, user.getId());
         LocalDateTime validSlot = validateSlot(scheduledAt);
         String validIssue = validateIssueDescription(issueDescription);
 
@@ -103,7 +113,9 @@ public class ServiceAppointmentService {
                 AppointmentStatus.BOOKED,
                 Instant.now(clock)
         );
-        return appointmentRepository.save(appointment);
+        ServiceAppointment saved = appointmentRepository.save(appointment);
+        appointmentEmailService.sendBookingConfirmation(user, userDevice, saved);
+        return saved;
     }
 
     public List<ServiceAppointment> getAppointments(Long requesterId) {
@@ -143,7 +155,11 @@ public class ServiceAppointmentService {
             return existing;
         }
         appointmentRepository.updateStatus(appointmentId, status);
-        return appointmentRepository.findById(appointmentId).orElseThrow(() -> new AppointmentNotFoundException(appointmentId));
+        ServiceAppointment updated = appointmentRepository.findById(appointmentId)
+                .orElseThrow(() -> new AppointmentNotFoundException(appointmentId));
+        userRepository.findById(updated.getUserId())
+                .ifPresent(owner -> appointmentEmailService.sendStatusUpdate(owner, updated));
+        return updated;
     }
 
     public void cancelAppointment(Long appointmentId, Long requesterId) {
@@ -152,6 +168,10 @@ public class ServiceAppointmentService {
             return;
         }
         appointmentRepository.updateStatus(appointment.getId(), AppointmentStatus.CANCELLED);
+        appointmentRepository.findById(appointment.getId()).ifPresent(updated ->
+                userRepository.findById(updated.getUserId())
+                        .ifPresent(owner -> appointmentEmailService.sendStatusUpdate(owner, updated))
+        );
     }
 
     private UserDevice verifyOwnedUserDevice(Long userDeviceId, Long userId) {

@@ -18,6 +18,8 @@ public interface ServiceAppointmentRepository {
 
     List<LocalDateTime> findBookedSlotsBetween(LocalDateTime start, LocalDateTime end);
 
+    List<ServiceAppointment> findActiveAppointmentsBetween(LocalDateTime start, LocalDateTime end);
+
     boolean existsBookedSlotAt(LocalDateTime scheduledAt);
 
     boolean updateStatus(Long id, AppointmentStatus status);
