@@ -14,6 +14,8 @@ import com.fixmate.repository.DeviceRepository;
 import com.fixmate.repository.UserDeviceRepository;
 import com.fixmate.repository.UserRepository;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -66,6 +68,8 @@ class AiToolRegistryTest {
         assertTrue(toolRegistry.hasTool(GetUserDevicesTool.TOOL_NAME));
         assertTrue(toolRegistry.hasTool(GetDeviceManualTool.TOOL_NAME));
         assertTrue(toolRegistry.hasTool(LinkSessionDeviceTool.TOOL_NAME));
+        assertTrue(toolRegistry.hasTool(GetAvailableServiceHoursTool.TOOL_NAME));
+        assertTrue(toolRegistry.hasTool(BookServiceAppointmentTool.TOOL_NAME));
 
         String userInfo = toolRegistry.execute(GetUserInfoTool.TOOL_NAME, new ToolRequest(alice.getId(), Map.of()));
         assertTrue(userInfo.contains("alice"));
@@ -98,6 +102,50 @@ class AiToolRegistryTest {
                 new ToolRequest(alice.getId(), null, Map.of("userDeviceId", aliceWasher.getId()))
         );
         assertTrue(noSession.contains("no active chat session"));
+
+        LocalDate targetDate = LocalDate.now(ZoneOffset.UTC).plusDays(2);
+        String availability = toolRegistry.execute(
+                GetAvailableServiceHoursTool.TOOL_NAME,
+                new ToolRequest(alice.getId(), session.getId(), Map.of("date", targetDate.toString()))
+        );
+        assertTrue(availability.contains("10:00"));
+
+        String unapprovedBooking = toolRegistry.execute(
+                BookServiceAppointmentTool.TOOL_NAME,
+                new ToolRequest(
+                        alice.getId(),
+                        session.getId(),
+                        Map.of(
+                                "date", targetDate.toString(),
+                                "hour", "10:00",
+                                "issueDescription", "Error 4E",
+                                "userApproved", false
+                        )
+                )
+        );
+        assertTrue(unapprovedBooking.contains("NOT booked"));
+
+        String approvedBooking = toolRegistry.execute(
+                BookServiceAppointmentTool.TOOL_NAME,
+                new ToolRequest(
+                        alice.getId(),
+                        session.getId(),
+                        Map.of(
+                                "date", targetDate.toString(),
+                                "hour", "10:00",
+                                "issueDescription", "Error 4E",
+                                "userApproved", true
+                        )
+                )
+        );
+        assertTrue(approvedBooking.contains("Booked service appointment #"));
+        assertTrue(approvedBooking.contains("10:00"));
+
+        String availabilityAfterBooking = toolRegistry.execute(
+                GetAvailableServiceHoursTool.TOOL_NAME,
+                new ToolRequest(alice.getId(), session.getId(), Map.of("date", targetDate.toString()))
+        );
+        assertTrue(!availabilityAfterBooking.contains("10:00"));
     }
 
     @Test

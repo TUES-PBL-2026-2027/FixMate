@@ -38,4 +38,22 @@ public record ToolRequest(Long userId, Long sessionId, Map<String, Object> argum
             return null;
         }
     }
+
+    public Boolean getBooleanArgument(String key) {
+        Object value = arguments.get(key);
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Boolean bool) {
+            return bool;
+        }
+        String text = String.valueOf(value).trim();
+        if ("true".equalsIgnoreCase(text)) {
+            return true;
+        }
+        if ("false".equalsIgnoreCase(text)) {
+            return false;
+        }
+        return null;
+    }
 }
