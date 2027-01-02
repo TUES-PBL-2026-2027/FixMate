@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: fixmate-app
-          image: fixmate:latest
+          image: ghcr.io/tues-pbl-2026-2027/fixmate:latest
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 8080
