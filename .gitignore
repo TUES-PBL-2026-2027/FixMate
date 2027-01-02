@@ -1,7 +1,8 @@
-# Environment secrets
+# Environment & Kubernetes secrets
 .env
 .env.*
 !.env.example
+k8s/secret.yaml
 
 # Build outputs
 target/
