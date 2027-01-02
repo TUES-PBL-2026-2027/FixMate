@@ -16,6 +16,8 @@ spec:
       labels:
         app: fixmate-app
     spec:
+      imagePullSecrets:
+        - name: ghcr-secret
       containers:
         - name: fixmate-app
           image: ghcr.io/tues-pbl-2026-2027/fixmate:latest
